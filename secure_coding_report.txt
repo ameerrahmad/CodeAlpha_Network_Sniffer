@@ -1,0 +1,92 @@
+CodeAlpha — Secure Coding Review Report
+============================================================
+Target    : vulnerable_app.py
+Scanned   : 2026-06-02 18:41:44
+Findings  : 9   Risk Score: 69
+
+[01] CRITICAL  SQL Injection — f-string in Query  (CWE-89)
+     Line 46, Col 21
+     Code   : return conn.execute(f"SELECT * FROM users WHERE id={uid}").fetchone()
+     OWASP  : A03:2021 – Injection
+     Issue  : f-string interpolation inside execute() allows SQL injection.
+     Fix    : Replace with parameterised query placeholders (?  or %s).
+------------------------------------------------------------
+[02] CRITICAL  OS Command Injection — shell=True with Variable  (CWE-78)
+     Line 30, Col 14
+     Code   : result = subprocess.call("ping -c 1 " + host, shell=True)  # shell=True + no sanitisation
+     OWASP  : A03:2021 – Injection
+     Issue  : shell=True passes the command to /bin/sh, enabling shell metacharacters (;, |, &&, $()) to inject arbitrary commands if any part is user-controlled.
+     Fix    : Use a list of arguments and shell=False:
+  subprocess.run(['ping', '-c', '1', host], shell=False)
+Validate/whitelist host before use.
+------------------------------------------------------------
+[03] CRITICAL  Insecure Deserialization — pickle.loads  (CWE-502)
+     Line 35, Col 12
+     Code   : return pickle.loads(data)     # untrusted data deserialized
+     OWASP  : A08:2021 – Software and Data Integrity Failures
+     Issue  : pickle can execute arbitrary Python code during deserialization. Passing attacker-controlled data to pickle.loads() leads to RCE.
+     Fix    : Use safe serialization formats (json, msgpack) for untrusted data.
+If pickle is required for internal data, sign the payload with HMAC and verify before loading.
+------------------------------------------------------------
+[04] HIGH  Hard-coded Credentials / Secret Key  (CWE-798)
+     Line 11, Col 4
+     Code   : DB_PASSWORD = "admin123"          # CWE-798
+     OWASP  : A02:2021 – Cryptographic Failures
+     Issue  : Credentials embedded in source code can be extracted from version control history, container images, or error dumps.
+     Fix    : Load secrets from environment variables or a secrets manager:
+  import os
+  SECRET_KEY = os.environ['SECRET_KEY']
+Add a .env file to .gitignore and never commit credentials.
+------------------------------------------------------------
+[05] HIGH  Hard-coded Credentials / Secret Key  (CWE-798)
+     Line 12, Col 1
+     Code   : SECRET_KEY  = "supersecretkey"    # CWE-321
+     OWASP  : A02:2021 – Cryptographic Failures
+     Issue  : Credentials embedded in source code can be extracted from version control history, container images, or error dumps.
+     Fix    : Load secrets from environment variables or a secrets manager:
+  import os
+  SECRET_KEY = os.environ['SECRET_KEY']
+Add a .env file to .gitignore and never commit credentials.
+------------------------------------------------------------
+[06] HIGH  Hard-coded Credentials / Secret Key  (CWE-798)
+     Line 20, Col 67
+     Code   : query = f"SELECT * FROM users WHERE username='{username}' AND password='{password}'"
+     OWASP  : A02:2021 – Cryptographic Failures
+     Issue  : Credentials embedded in source code can be extracted from version control history, container images, or error dumps.
+     Fix    : Load secrets from environment variables or a secrets manager:
+  import os
+  SECRET_KEY = os.environ['SECRET_KEY']
+Add a .env file to .gitignore and never commit credentials.
+------------------------------------------------------------
+[07] HIGH  Weak Password Hashing — MD5 / SHA1  (CWE-916)
+     Line 26, Col 12
+     Code   : return hashlib.md5(pwd.encode()).hexdigest()   # MD5, no salt
+     OWASP  : A02:2021 – Cryptographic Failures
+     Issue  : MD5 and SHA-1 are cryptographically broken and trivially reversed with rainbow tables. They must not be used for password storage.
+     Fix    : Use bcrypt, scrypt, or Argon2 with a unique salt per password:
+  import bcrypt
+  hashed = bcrypt.hashpw(pwd.encode(), bcrypt.gensalt())
+Never store plaintext or weakly hashed passwords.
+------------------------------------------------------------
+[08] HIGH  Path Traversal — Unvalidated File Path  (CWE-22)
+     Line 39, Col 10
+     Code   : with open("/var/www/uploads/" + filename) as f:   # no path validation
+     OWASP  : A01:2021 – Broken Access Control
+     Issue  : String concatenation with user input allows an attacker to pass '../../etc/passwd' to escape the intended directory.
+     Fix    : Resolve and validate the path:
+  safe = Path('/var/www/uploads').resolve()
+  target = (safe / filename).resolve()
+  if not str(target).startswith(str(safe)):
+      raise ValueError('Path traversal detected')
+  with open(target) as f: ...
+------------------------------------------------------------
+[09] MEDIUM  Sensitive Data Leaked in Exception / Log Message  (CWE-209)
+     Line 48, Col 9
+     Code   : print(f"DB error: {e}, password={DB_PASSWORD}")  # leaks creds
+     OWASP  : A09:2021 – Security Logging and Monitoring Failures
+     Issue  : Logging or printing credentials/secrets exposes them in log files, monitoring tools, and crash reports accessible to developers or attackers.
+     Fix    : Remove secrets from log messages entirely:
+  except Exception as e:
+      logger.error('DB query failed', exc_info=False)
+Use structured logging and a log-scrubbing library.
+------------------------------------------------------------
